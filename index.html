@@ -90,6 +90,7 @@ h2{font:600 15px var(--disp);margin:20px 2px 6px;color:var(--mut)}
 .pbtn{flex:none;min-height:40px;padding:0 16px;border-radius:20px;border:0;background:var(--ink);color:var(--bg);font-weight:600;cursor:pointer}
 .arow{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;text-align:left;cursor:pointer;font:inherit;color:inherit}
 .big2+.arow{margin-top:10px}
+.arow .n{white-space:normal}
 .ic.sm{width:34px;height:34px;border-radius:11px}.ic.sm svg{width:19px;height:19px}
 .amt.neg,.big2.neg{color:var(--magt)}
 .card>.prow{border-top:0;border-bottom:1px solid var(--line);margin:0}.card>.prow:last-child{border-bottom:0}
@@ -266,14 +267,13 @@ button.kpi{cursor:pointer}
   <div class="sheet" data-p="det" id="pDet" role="dialog" aria-modal="true"></div>
   <div class="sheet" data-p="about" id="pAbout" role="dialog" aria-modal="true"></div>
   <div class="sheet" data-p="bk" id="pBk" role="dialog" aria-modal="true"></div>
-  <div class="sheet" data-p="acc" id="pAcc" role="dialog" aria-modal="true"></div>
 </div>
 
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tact" hidden>Annuler</button></div>
 
 <script>
 {
-const VERSION='3.0',VDATE='décembre 2026';
+const VERSION='3.1',VDATE='décembre 2026';
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const MO=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const MOS=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
@@ -365,7 +365,7 @@ const subLine=t=>{
 const byDesc=(a,b)=>b.date.localeCompare(a.date)||(b.ts||0)-(a.ts||0);
 const curTx=()=>all.filter(t=>t.m===month);
 function balances(){
-  const init=meta.init||{},b={};for(const k of ACCIDS)b[k]=+init[k]||0;
+  const b={};for(const k of ACCIDS)b[k]=0;
   for(const t of all){
     if(t.type==='rev'){if(t.acc)b[t.acc]+=t.amount}
     else if(t.type==='dep'){if(t.acc)b[t.acc]-=t.amount}
@@ -386,6 +386,7 @@ function load(){
   else if(all.some(x=>x.item)){items=cleanItems(LEGACY_ITEMS);LS.set(K.items,items)}
   else items=[];
   const m=LS.get(K.meta,{});meta=m&&typeof m==='object'?m:{};
+  if('init' in meta){delete meta.init;LS.set(K.meta,meta)}
 }
 const saveTx=()=>LS.set(K.tx,all);
 const saveMeta=()=>LS.set(K.meta,meta);
@@ -467,7 +468,8 @@ function envRow(c,spent){
 }
 function accHTML(){
   const b=balances(),tot=ACCIDS.reduce((s,k)=>s+b[k],0);
-  return `<div class="card pad" style="margin-top:12px"><div class="rh"><span class="small" style="font-weight:600">Solde disponible</span><span class="small">aujourd'hui</span></div><div class="big2${tot<0?' neg':''}">${sgnM(tot)}</div>${ACC.map(([k,n])=>`<button class="arow" data-acc="${k}">${accIcon(k,1)}<span class="t"><span class="c">${n}</span></span><span class="amt${b[k]<0?' neg':''}">${sgnM(b[k])}</span></button>`).join('')}</div>`;
+  const none=all.filter(t=>t.type!=='tr'&&!t.acc);
+  return `<div class="card pad" style="margin-top:12px"><div class="rh"><span class="small" style="font-weight:600">Solde disponible</span><span class="small">aujourd'hui</span></div><div class="big2${tot<0?' neg':''}">${sgnM(tot)}</div>${ACC.map(([k,n])=>`<button class="arow" data-acc="${k}">${accIcon(k,1)}<span class="t"><span class="c">${n}</span></span><span class="amt${b[k]<0?' neg':''}">${sgnM(b[k])}</span></button>`).join('')}${none.length?`<button class="arow" data-acc="none"><span class="t"><span class="c" style="color:var(--magt)">${none.length} opération${none.length>1?'s':''} sans compte</span><span class="n">Non comptée${none.length>1?'s':''} dans les soldes · toucher pour corriger</span></span><span class="amt" style="color:var(--magt)">›</span></button>`:''}</div>`;
 }
 function homeHTML(tx){
   let h=accHTML();
@@ -496,7 +498,7 @@ function payHTML(tx){
 
 function opsHTML(tx){
   const used=[...new Set(tx.filter(t=>t.type!=='tr').map(t=>t.cat))];if(filt&&!used.includes(filt))filt='';
-  return `<div class="tools"><input class="in" id="q" type="search" value="${esc(q)}" autocomplete="off" placeholder="Rechercher : note, catégorie, article…" aria-label="Rechercher"><div class="chips" id="tf">${[['all','Tout'],['dep','Dépenses'],['rev','Revenus'],['tr','Transferts']].map(([k,l])=>`<button type="button" data-tf="${k}" aria-pressed="${tf===k}">${l}</button>`).join('')}</div><div class="two"><select class="in" id="filt" aria-label="Catégorie"><option value="">Toutes catégories</option>${used.map(id=>`<option value="${esc(id)}"${id===filt?' selected':''}>${esc(catName(id))}</option>`).join('')}</select><select class="in" id="fa" aria-label="Compte"><option value="">Tous comptes</option>${ACC.map(([k,n])=>`<option value="${k}"${k===fa?' selected':''}>${n}</option>`).join('')}</select></div></div><div id="opslist">${opsList(tx)}</div>`;
+  return `<div class="tools"><input class="in" id="q" type="search" value="${esc(q)}" autocomplete="off" placeholder="Rechercher : note, catégorie, article…" aria-label="Rechercher"><div class="chips" id="tf">${[['all','Tout'],['dep','Dépenses'],['rev','Revenus'],['tr','Transferts']].map(([k,l])=>`<button type="button" data-tf="${k}" aria-pressed="${tf===k}">${l}</button>`).join('')}</div><div class="two"><select class="in" id="filt" aria-label="Catégorie"><option value="">Toutes catégories</option>${used.map(id=>`<option value="${esc(id)}"${id===filt?' selected':''}>${esc(catName(id))}</option>`).join('')}</select><select class="in" id="fa" aria-label="Compte"><option value="">Tous comptes</option>${ACC.map(([k,n])=>`<option value="${k}"${k===fa?' selected':''}>${n}</option>`).join('')}<option value="none"${fa==='none'?' selected':''}>Sans compte</option></select></div></div><div id="opslist">${opsList(tx)}</div>`;
 }
 function opRow(t,inDetail){
   if(t.type==='tr')return `<button class="row" data-edit="${esc(t.id)}">${inDetail?'':trIcon}<span class="t"><span class="c">${inDetail?dayLabel(t.date):'Transfert'}</span><span class="n">${esc(subLine(t))}</span></span><span class="amt">${money(t.amount)}</span></button>`;
@@ -505,7 +507,7 @@ function opRow(t,inDetail){
 }
 function opsList(tx){
   const nq=norm(q.trim());
-  const list=tx.filter(t=>(tf==='all'||t.type===tf)&&(!filt||t.cat===filt)&&(!fa||t.acc===fa||t.to===fa)&&(!nq||norm((t.type==='tr'?'transfert':catName(t.cat))+' '+subLine(t)).includes(nq))).sort(byDesc);
+  const list=tx.filter(t=>(tf==='all'||t.type===tf)&&(!filt||t.cat===filt)&&(!fa||(fa==='none'?t.type!=='tr'&&!t.acc:t.acc===fa||t.to===fa))&&(!nq||norm((t.type==='tr'?'transfert':catName(t.cat))+' '+subLine(t)).includes(nq))).sort(byDesc);
   if(!list.length)return `<div class="empty">${tx.length?'Aucune opération ne correspond.':`Aucune opération pour ${monthLabel(month).toLowerCase()}.`}</div>`;
   const d=sum(list.filter(t=>t.type==='dep')),r=sum(list.filter(t=>t.type==='rev'));
   let h=`<p class="small" style="margin:12px 2px 0">${list.length} opération${list.length>1?'s':''} · dépenses <b class="amt">${money(d)}</b>${r?` · revenus <b class="amt">${money(r)}</b>`:''}</p>`,last='';
@@ -622,7 +624,7 @@ function renderSet(){
   $('#main').innerHTML=grp('dep','Enveloppes de dépenses','Ajouter une enveloppe')
   +grp('rev','Sources de revenus','Ajouter une source')
   +`<div class="card pad tot"><div class="rh"><span>Dépenses prévues</span><b class="amt" id="tb">${money(T.b)}</b></div><div class="rh"><span>Revenus prévus</span><b class="amt" id="tr">${money(T.r)}</b></div><div class="rh"><span>Marge prévue</span><b class="amt" id="tm">${(T.m<0?'− ':'')+money(Math.abs(T.m))}</b></div></div>`
-  +`<h2>Comptes</h2><div class="card">${ACC.map(([k,n])=>`<button class="arow" data-acc="${k}">${accIcon(k,1)}<span class="t"><span class="c">${n}</span><span class="n">Toucher pour corriger le solde</span></span><span class="amt${b[k]<0?' neg':''}">${sgnM(b[k])}</span></button>`).join('')}</div>`
+  +`<h2>Comptes</h2><div class="card">${ACC.map(([k,n])=>`<button class="arow" data-acc="${k}">${accIcon(k,1)}<span class="t"><span class="c">${n}</span><span class="n">Calculé à partir des opérations</span></span><span class="amt${b[k]<0?' neg':''}">${sgnM(b[k])}</span></button>`).join('')}</div>`
   +`<h2>Articles suivis (Durées)</h2><div class="card">${draft.items.map((x,i)=>`<div class="srow"><input aria-label="Nom de l'article" data-g="items" data-i="${i}" data-f="name" value="${esc(x.name)}" maxlength="30" placeholder="Nom (ex. gaz)"><input aria-label="Unité de ${esc(x.name)}" data-g="items" data-i="${i}" data-f="unit" value="${esc(x.unit)}" maxlength="12" placeholder="Unité (kg, L, bouteille…)"><button class="x" data-g="items" data-rm="${i}" aria-label="Retirer ${esc(x.name)}">${svg(UI.close)}</button></div>`).join('')}<button class="add" data-newitem="1">+ Ajouter un article</button></div>`
   +`<h2>Affichage</h2><div class="card"><button class="sw" data-hide="1" role="switch" aria-checked="${!!meta.hide}"><span>Masquer les montants</span><i></i></button></div>`
   +`<h2>Sauvegarde</h2><div class="card pad"><button class="btn" data-bk="1" style="width:100%">Sauvegarde</button>
@@ -674,17 +676,8 @@ function drawDetail(){
   ${list}
   <div class="acts">${c.orphan?'':`<button type="button" class="btn" data-addcat="${esc(c.id)}">${isRev?'Ajouter un revenu':'Ajouter une dépense'}</button>`}</div>`;
 }
-function openAcc(k){
-  accK=k;const b=balances();
-  $('#pAcc').innerHTML=`<div class="shead">${accIcon(k)}<div class="st2"><h3>${accName(k)}</h3><div class="small">Solde selon l'appli : ${sgnM(b[k])}</div></div><button class="xb" data-close="1" aria-label="Fermer">${svg(UI.close)}</button></div>
-  <label class="f" for="accreal">Montant réel aujourd'hui</label><input class="in money" id="accreal" inputmode="numeric" autocomplete="off" placeholder="0">
-  <p class="err" id="accerr" role="alert"></p>
-  <div class="acts"><button type="button" class="btn" id="accsave">Corriger le solde</button></div>
-  <div class="acts"><button type="button" class="btn ghost" data-accops="${k}">Voir les opérations de ce compte</button></div>`;
-  showPanel('acc');
-}
 async function openBackup(){
-  const txt=JSON.stringify({app:'budget-familial',v:3,date:today(),cats,items,init:meta.init||{},tx:all});
+  const txt=JSON.stringify({app:'budget-familial',v:3,date:today(),cats,items,tx:all});
   $('#pBk').innerHTML=`<div class="shead"><div class="st2"><h3>Sauvegarde</h3></div><button class="xb" data-close="1" aria-label="Fermer">${svg(UI.close)}</button></div>
   <p class="bkmsg">N'oubliez pas de le copier ou de le sauvegarder quelque part.</p>
   <textarea class="in" id="bktxt" rows="6" readonly aria-label="Texte de la sauvegarde"></textarea>
@@ -766,8 +759,7 @@ document.addEventListener('click',async e=>{
   if(d.addcat){const c=catOf(d.addcat);openSheet(null,{type:c.kind,cat:c.id,back:'det:'+c.id});return}
   if(d.scope){detScope=d.scope;drawDetail();return}
   if(d.close){hideOv();return}
-  if(d.acc){openAcc(d.acc);return}
-  if(d.accops){fa=d.accops;filt='';tf='all';q='';homeView='ops';hideOv();go('home');return}
+  if(d.acc){fa=d.acc;filt='';tf='all';q='';homeView='ops';hideOv();go('home');return}
   if(d.bk){openBackup();return}
   if(d.edit){const t=all.find(x=>x.id===d.edit);if(t)openSheet(t,{back:inDet?'det:'+detCat:null});return}
   if(d.buy){const l=all.filter(t=>t.item===d.buy).sort(byDesc)[0],ic=l?l.cat:ITEM_CAT[d.buy];openSheet(null,{type:'dep',item:d.buy,cat:ic,amount:l?l.amount:0,qty:l&&l.qty>0?l.qty:0,date:today()});return}
@@ -787,13 +779,6 @@ document.addEventListener('click',async e=>{
     if(saveCfg(cl,il)){dirty=false;force=true;render();toast('Réglages enregistrés')}
     return;
   }
-  if(b.id==='accsave'){
-    const v=$('#accreal').value.trim();if(!v){$('#accerr').textContent='Indique le montant réel.';return}
-    const real=num(v),bal=balances(),init={...(meta.init||{})};
-    init[accK]=(+init[accK]||0)+(real-bal[accK]);meta.init=init;saveMeta();
-    hideOv();force=true;render();toast(`Solde ${accName(accK)} corrigé : ${fmt(real)}`);
-    return;
-  }
   if(b.id==='bkcp'){const ok=await copyText($('#bktxt').value);toast(ok?'Sauvegarde copiée':'Sélectionne le texte et copie-le');if(!ok){$('#bktxt').focus();$('#bktxt').select()}return}
   if(b.id==='csv'){
     const rows=[['Date','Type','Catégorie','Montant (Ar)','Compte','Vers','Article','Quantité','Note']].concat(curTx().sort((a,c)=>a.date.localeCompare(c.date)).map(t=>{const it=itemOf(t);return [t.date,t.type==='rev'?'Revenu':t.type==='tr'?'Transfert':'Dépense',t.type==='tr'?'':catName(t.cat),t.amount,accName(t.acc),t.type==='tr'?accName(t.to):'',it?it.name:'',t.qty>0?nf2.format(t.qty)+(it&&it.unit?' '+it.unit:''):'',t.note||'']}));
@@ -808,7 +793,6 @@ document.addEventListener('click',async e=>{
     all=data.tx.filter(validTx).map(normTx);saveTx();
     if(Array.isArray(data.cats)){cats=cleanCats(data.cats);LS.set(K.cats,cats)}
     if(Array.isArray(data.items)){items=cleanItems(data.items);LS.set(K.items,items)}
-    if(data.init&&typeof data.init==='object'){meta.init=data.init;saveMeta()}
     dirty=false;force=true;shown=null;render();toast(`Sauvegarde restaurée (${all.length} opérations)`);
   }
 });
@@ -827,7 +811,7 @@ $('#main').addEventListener('change',e=>{
   if(e.target.id==='fa'){fa=e.target.value;$('#opslist').innerHTML=opsList(curTx())}
   if(e.target.id==='bkfile'&&e.target.files[0]){const r=new FileReader();r.onload=()=>{$('#bktext').value=String(r.result||'');toast('Fichier chargé : touche « Restaurer »')};r.readAsText(e.target.files[0])}
 });
-$('#ov').addEventListener('input',e=>{if(e.target.id==='accreal'||e.target.id==='ffee'){const v=num(e.target.value);e.target.value=v?nf.format(v):''}});
+$('#ov').addEventListener('input',e=>{if(e.target.id==='ffee'){const v=num(e.target.value);e.target.value=v?nf.format(v):''}});
 $('#ftype').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ftype=b.dataset.k;if(!cats.some(c=>c.id===fcat&&c.kind===ftype))fcat='';$('#newcat').hidden=true;ferr('');drawType()});
 $('#fcats').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;

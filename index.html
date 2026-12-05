@@ -133,6 +133,7 @@ textarea.in{padding:10px 14px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:15px}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chips button:disabled{opacity:.4;cursor:default}
 .chips button.new{border-style:dashed;color:var(--mut)}
 .qrow{display:flex;align-items:center;gap:10px;margin-top:10px}.qrow .in{flex:1}.qrow>span{font-weight:600;white-space:nowrap}
 .seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:var(--track);border-radius:12px;padding:4px}
@@ -245,6 +246,7 @@ button.kpi{cursor:pointer}
       </div>
       <span class="f" id="faccl">Payé avec</span>
       <div class="chips" id="faccs"></div>
+      <p class="small" id="favail" hidden style="margin:8px 2px 0;font-size:14px"></p>
       <div id="ftow" hidden>
         <span class="f">Vers</span>
         <div class="chips" id="ftos"></div>
@@ -274,7 +276,7 @@ button.kpi{cursor:pointer}
 
 <script>
 {
-const VERSION='3.2',VDATE='décembre 2026';
+const VERSION='3.3',VDATE='décembre 2026';
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const MO=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const MOS=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
@@ -375,6 +377,15 @@ function balances(){
   return b;
 }
 
+function availFor(k){
+  let v=balances()[k];
+  if(edit&&edit.type==='tr'&&edit.acc===k)v+=edit.amount+sum(all.filter(x=>x.link===edit.id));
+  return v;
+}
+function bestFrom(){
+  const av=ACCIDS.map(k=>[k,availFor(k)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
+  return av.length?av[0][0]:'bank';
+}
 function load(){
   try{localStorage.setItem('bf_test','1');okStore=localStorage.getItem('bf_test')==='1';localStorage.removeItem('bf_test')}catch(e){okStore=false}
   const t=LS.get(K.tx,[]),raw=(Array.isArray(t)?t:[]).filter(validTx);all=raw.map(normTx);
@@ -698,7 +709,9 @@ function drawType(){
     $('#fcats').innerHTML=list.map(c=>`<button type="button" data-c="${esc(c.id)}" aria-pressed="${c.id===fcat}">${esc(c.name||'Sans nom')}</button>`).join('')+`<button type="button" class="new" data-c="__new">+ Nouvelle</button>`;
   }
   $('#faccl').textContent=isTr?'Depuis':ftype==='rev'?'Reçu sur':'Payé avec';
-  $('#faccs').innerHTML=ACC.map(([id,n])=>`<button type="button" data-a="${id}" aria-pressed="${id===facc}">${n}</button>`).join('');
+  $('#faccs').innerHTML=ACC.map(([id,n])=>`<button type="button" data-a="${id}" aria-pressed="${id===facc}"${isTr&&id!==facc&&availFor(id)<=0?' disabled':''}>${n}</button>`).join('');
+  $('#favail').hidden=!isTr;
+  if(isTr){const av=availFor(facc);$('#favail').innerHTML=av>0?`Disponible sur ${accName(facc)} : <b class="amt">${money(av)}</b>`:`<b style="color:var(--magt)">Pas d'argent sur ${accName(facc)}</b>`}
   $('#ftow').hidden=!isTr;
   if(isTr)$('#ftos').innerHTML=ACC.filter(a=>a[0]!==facc).map(([id,n])=>`<button type="button" data-a="${id}" aria-pressed="${id===fto}">${n}</button>`).join('');
   $('#fitemw').hidden=ftype!=='dep'||!items.length;
@@ -713,7 +726,7 @@ function openSheet(t,pre){
   accTouched=false;
   facc=t?(t.acc||'cash'):(ACCIDS.includes(meta.lastAcc)?meta.lastAcc:'cash');
   fto=t?(t.to||''):'';
-  if(!t&&ftype==='tr'){facc='bank';fto='cash'}
+  if(!t&&ftype==='tr'){facc=bestFrom();fto=facc==='cash'?'bank':'cash'}
   const fee=t&&t.type==='tr'?sum(all.filter(x=>x.link===t.id)):0;
   $('#sh').textContent=t?(t.type==='tr'?'Modifier le transfert':"Modifier l'opération"):pre.item?'Nouvel achat':'Nouvelle opération';
   const a=t?t.amount:pre.amount;$('#famt').value=a?nf.format(a):'';
@@ -762,7 +775,7 @@ document.addEventListener('click',async e=>{
   if(d.addcat){const c=catOf(d.addcat);openSheet(null,{type:c.kind,cat:c.id,back:'det:'+c.id});return}
   if(d.scope){detScope=d.scope;drawDetail();return}
   if(d.close){hideOv();return}
-  if(d.transfer){openSheet(null,{type:'tr'});return}
+  if(d.transfer){openSheet(null,{type:'tr'});if(!ACCIDS.some(k=>availFor(k)>0))ferr("Aucun compte n'a d'argent à transférer.");return}
   if(d.acc){fa=d.acc;filt='';tf='all';q='';homeView='ops';hideOv();go('home');return}
   if(d.bk){openBackup();return}
   if(d.edit){const t=all.find(x=>x.id===d.edit);if(t)openSheet(t,{back:inDet?'det:'+detCat:null});return}
@@ -816,7 +829,7 @@ $('#main').addEventListener('change',e=>{
   if(e.target.id==='bkfile'&&e.target.files[0]){const r=new FileReader();r.onload=()=>{$('#bktext').value=String(r.result||'');toast('Fichier chargé : touche « Restaurer »')};r.readAsText(e.target.files[0])}
 });
 $('#ov').addEventListener('input',e=>{if(e.target.id==='ffee'){const v=num(e.target.value);e.target.value=v?nf.format(v):''}});
-$('#ftype').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ftype=b.dataset.k;if(ftype==='tr'&&!fto){if(!accTouched&&!edit)facc='bank';fto=facc==='cash'?'bank':'cash'}if(!cats.some(c=>c.id===fcat&&c.kind===ftype))fcat='';$('#newcat').hidden=true;ferr('');drawType()});
+$('#ftype').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ftype=b.dataset.k;if(ftype==='tr'&&!fto){if(!accTouched&&!edit)facc=bestFrom();fto=facc==='cash'?'bank':'cash'}if(!cats.some(c=>c.id===fcat&&c.kind===ftype))fcat='';$('#newcat').hidden=true;ferr('');drawType()});
 $('#fcats').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.c==='__new'){$('#newcat').hidden=false;$('#ncname').focus();return}
@@ -851,7 +864,9 @@ $('#frm').addEventListener('submit',e=>{
   const wasEdit=!!edit,id=edit?edit.id:newId(),ts=wasEdit&&edit.ts?edit.ts:Date.now(),m=date.slice(0,7);
   const linked=all.find(t=>t.link===id);
   if(isTr){
-    const fee=num($('#ffee').value);
+    const fee=num($('#ffee').value),av=availFor(facc);
+    if(av<=0)return ferr(`Pas d'argent sur ${accName(facc)} : choisis un autre compte.`);
+    if(amount+fee>av)return ferr(`Montant supérieur au solde disponible sur ${accName(facc)} (${fmt(av)})${fee?', frais compris':''}.`);
     if(!putTx(id,{type:'tr',amount,cat:'',date,note,ts,acc:facc,to:fto}))return;
     if(fee>0){ensureFrais();putTx(linked?linked.id:newId(),{type:'dep',amount:fee,cat:'frais',date,note:'Frais de transfert',ts:ts+1,acc:facc,link:id})}
     else if(linked)delTx(linked.id);
